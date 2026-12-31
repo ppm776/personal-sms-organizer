@@ -971,12 +971,6 @@ private fun MessageDetailsDialog(
                                 }) {
                                     Text("Copy OTP")
                                 }
-
-                                private fun isCellularCallActive(context: android.content.Context, hasPhoneStatePermission: Boolean): Boolean {
-                                    if (!hasPhoneStatePermission) return false
-                                    return context.getSystemService(TelephonyManager::class.java)?.callState ==
-                                        TelephonyManager.CALL_STATE_OFFHOOK
-                                }
                                 TextButton(onClick = onReply) {
                                     Text("Reply")
                                 }
@@ -1024,6 +1018,15 @@ private fun MessageDetailsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
     )
+}
+
+private fun isCellularCallActive(
+    context: android.content.Context,
+    hasPhoneStatePermission: Boolean
+): Boolean {
+    if (!hasPhoneStatePermission) return false
+    return context.getSystemService(TelephonyManager::class.java)?.callState ==
+        TelephonyManager.CALL_STATE_OFFHOOK
 }
 
 @Composable
