@@ -75,6 +75,9 @@ interface MessageDao {
     @Query("UPDATE messages SET isArchived = 1 WHERE id = :id")
     suspend fun archiveMessage(id: String)
 
+    @Query("UPDATE messages SET isRead = 1 WHERE threadId = :threadId AND isRead = 0")
+    suspend fun markThreadRead(threadId: String): Int
+
     @Query(
         """
         UPDATE messages

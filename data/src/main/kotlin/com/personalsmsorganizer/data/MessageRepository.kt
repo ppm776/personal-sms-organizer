@@ -195,6 +195,9 @@ class MessageRepository(private val database: OrganizerDatabase) {
     suspend fun archiveMessage(id: String) {
         dao.archiveMessage(id)
     }
+
+    suspend fun markThreadRead(threadId: String): Int =
+        dao.markThreadRead(threadId)
 }
 
 private fun SenderRuleEntity.toModel(): SenderRule =

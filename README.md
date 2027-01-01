@@ -75,6 +75,8 @@ The app does not claim to be the default SMS application. The pending-MMS table 
 a persistence hook, not a downloader.
 
 Android's system SMS store remains the master copy.
+Opening a conversation marks its messages as read in this organizer only; it does not
+change the read status in Android's system SMS app.
 Backup files may contain sensitive message content, so they are created only after the
 user picks a destination.
 

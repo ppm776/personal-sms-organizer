@@ -9,6 +9,7 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import android.text.format.DateUtils
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -20,15 +21,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,12 +38,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -78,9 +81,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personalsmsorganizer.backup.BackupManager
@@ -319,36 +324,152 @@ fun OrganizerApp() {
             .sortedByDescending(MessageRecord::timestamp)
     }
     val cellularCallActive = isCellularCallActive(context, hasPhoneStatePermission)
+    val conversationMessages = remember(messages, selectedMessage) {
+        selectedMessage?.let { selected ->
+            messages.filter { it.threadId == selected.threadId }
+                .sortedBy(MessageRecord::timestamp)
+        }.orEmpty()
+    }
+
+    fun openConversation(message: MessageRecord) {
+        selectedMessage = message
+        scope.launch {
+            try {
+                if (repository.markThreadRead(message.threadId) > 0) {
+                    snackbarHostState.showSnackbar("Marked read in this organizer.")
+                }
+            } catch (exception: SQLiteException) {
+                Log.e(TAG, "Could not mark the conversation as read.", exception)
+                showError("Could not update read status in this organizer.")
+            }
+        }
+    }
+
+    fun setSenderRule(message: MessageRecord, category: MessageCategory?, blocked: Boolean) {
+        scope.launch {
+            try {
+                repository.setSenderRule(SenderRule(message.threadId, category, blocked))
+                selectedMessage = null
+            } catch (exception: SQLiteException) {
+                Log.e(TAG, "Could not save this sender rule.", exception)
+                showError("Could not save this sender rule.")
+            }
+        }
+    }
+
+    fun archiveMessage(message: MessageRecord) {
+        scope.launch {
+            try {
+                repository.archiveMessage(message.id)
+                selectedMessage = null
+                snackbarHostState.showSnackbar("Archived in this organizer. The phone copy is unchanged.")
+            } catch (exception: SQLiteException) {
+                Log.e(TAG, "Could not archive this message.", exception)
+                showError("Could not archive this message.")
+            }
+        }
+    }
+
+    fun removeMessage(message: MessageRecord) {
+        scope.launch {
+            try {
+                repository.deleteFromOrganizer(message.id)
+                selectedMessage = null
+                snackbarHostState.showSnackbar("Removed from this organizer. The phone copy is unchanged.")
+            } catch (exception: SQLiteException) {
+                Log.e(TAG, "Could not remove this message.", exception)
+                showError("Could not remove this message.")
+            }
+        }
+    }
+
+    fun replyToMessage(message: MessageRecord) {
+        replyRecipient = message.address
+        selectedMessage = null
+        showComposer = true
+    }
+
+    fun copyOtp(code: String) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        if (clipboard == null) {
+            showError("Clipboard is not available.")
+            return
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("Verification code", code))
+        scope.launch { snackbarHostState.showSnackbar("Verification code copied.") }
+    }
+
+    BackHandler(enabled = selectedMessage != null) {
+        selectedMessage = null
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Personal SMS organizer", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Your messages, gently sorted",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            val message = selectedMessage
+            if (message == null) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Personal SMS organizer", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Your messages, gently sorted",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { searchVisible = !searchVisible }) {
+                            Icon(Icons.Default.Search, contentDescription = "Search messages")
+                        }
+                        IconButton(
+                            onClick = { refreshInbox(showSummary = true) },
+                            enabled = hasReadPermission && !isSyncing
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Sync messages")
+                        }
+                    }
+                )
+            } else {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { selectedMessage = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to inbox")
+                        }
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                message.contactName?.takeIf(String::isNotBlank) ?: message.address,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!message.contactName.isNullOrBlank()) {
+                                Text(
+                                    message.address,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        ConversationActionsMenu(
+                            message = message,
+                            onSetRule = { category, blocked ->
+                                setSenderRule(message, category, blocked)
+                            },
+                            onArchive = { archiveMessage(message) },
+                            onRemove = { removeMessage(message) },
+                            onReply = { replyToMessage(message) }
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = { searchVisible = !searchVisible }) {
-                        Icon(Icons.Default.Search, contentDescription = "Search messages")
-                    }
-                    IconButton(
-                        onClick = { refreshInbox(showSummary = true) },
-                        enabled = hasReadPermission && !isSyncing
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Sync messages")
-                    }
-                }
-            )
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (hasReadPermission) {
+            if (hasReadPermission && selectedMessage == null) {
                 ExtendedFloatingActionButton(
                     onClick = { showComposer = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -363,7 +484,15 @@ fun OrganizerApp() {
             }
         }
     ) { padding ->
-        if (!hasReadPermission) {
+        val currentMessage = selectedMessage
+        if (currentMessage != null) {
+            ConversationContent(
+                modifier = Modifier.padding(padding),
+                messages = conversationMessages,
+                isCellularCallActive = cellularCallActive,
+                onCopyOtp = ::copyOtp
+            )
+        } else if (!hasReadPermission) {
             PermissionWelcome(
                 modifier = Modifier.padding(padding),
                 onGrantPermission = {
@@ -382,7 +511,7 @@ fun OrganizerApp() {
                 isSyncing = isSyncing,
                 isCellularCallActive = cellularCallActive,
                 hasMessages = messages.isNotEmpty(),
-                onOpenMessage = { selectedMessage = it },
+                onOpenMessage = ::openConversation,
                 onExport = { exportLauncher.launch("personal-sms-backup.json") },
                 onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) },
                 showContactsAction = !hasContactsPermission,
@@ -404,53 +533,6 @@ fun OrganizerApp() {
                 }
             )
         }
-    }
-
-    selectedMessage?.let { message ->
-        MessageDetailsDialog(
-            message = message,
-            isCellularCallActive = cellularCallActive,
-            onDismiss = { selectedMessage = null },
-            onSetRule = { category, blocked ->
-                scope.launch {
-                    try {
-                        repository.setSenderRule(
-                            SenderRule(message.threadId, category, blocked)
-                        )
-                        selectedMessage = null
-                    } catch (exception: SQLiteException) {
-                        showError(exception.message ?: "Could not save this sender rule.")
-                    }
-                }
-            },
-            onArchive = {
-                scope.launch {
-                    try {
-                        repository.archiveMessage(message.id)
-                        selectedMessage = null
-                        snackbarHostState.showSnackbar("Archived in this organizer. The phone copy is unchanged.")
-                    } catch (exception: SQLiteException) {
-                        showError(exception.message ?: "Could not archive this message.")
-                    }
-                }
-            },
-            onRemove = {
-                scope.launch {
-                    try {
-                        repository.deleteFromOrganizer(message.id)
-                        selectedMessage = null
-                        snackbarHostState.showSnackbar("Removed from this organizer. The phone copy is unchanged.")
-                    } catch (exception: SQLiteException) {
-                        showError(exception.message ?: "Could not remove this message.")
-                    }
-                }
-            },
-            onReply = {
-                replyRecipient = message.address
-                selectedMessage = null
-                showComposer = true
-            }
-        )
     }
 
     syncSummary?.let { summary ->
@@ -921,63 +1003,194 @@ private fun EmptyState(modifier: Modifier = Modifier, title: String, subtitle: S
 }
 
 @Composable
-private fun MessageDetailsDialog(
+private fun ConversationActionsMenu(
     message: MessageRecord,
-    isCellularCallActive: Boolean,
-    onDismiss: () -> Unit,
     onSetRule: (MessageCategory?, Boolean) -> Unit,
     onArchive: () -> Unit,
     onRemove: () -> Unit,
     onReply: () -> Unit
 ) {
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(message.contactName?.takeIf(String::isNotBlank) ?: message.address) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    DateUtils.getRelativeTimeSpanString(
-                        message.timestamp,
-                        System.currentTimeMillis(),
-                        DateUtils.MINUTE_IN_MILLIS
-                    ).toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    var expanded by remember(message.id) { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            MessageCategory.entries.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text("Move to ${category.name.lowercase().replaceFirstChar(Char::uppercase)}") },
+                    onClick = {
+                        expanded = false
+                        onSetRule(category, message.isSenderBlocked)
+                    }
                 )
-                Spacer(Modifier.height(12.dp))
+            }
+            DropdownMenuItem(
+                text = { Text("Clear custom category") },
+                onClick = {
+                    expanded = false
+                    onSetRule(null, message.isSenderBlocked)
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (message.isSenderBlocked) "Unblock sender" else "Block sender") },
+                onClick = {
+                    expanded = false
+                    onSetRule(message.categoryOverride, !message.isSenderBlocked)
+                }
+            )
+            if (message.category == MessageCategory.OTP && !message.isArchived) {
+                DropdownMenuItem(
+                    text = { Text("Archive this code") },
+                    onClick = {
+                        expanded = false
+                        onArchive()
+                    }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Reply") },
+                onClick = {
+                    expanded = false
+                    onReply()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Remove from organizer") },
+                onClick = {
+                    expanded = false
+                    onRemove()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationContent(
+    modifier: Modifier = Modifier,
+    messages: List<MessageRecord>,
+    isCellularCallActive: Boolean,
+    onCopyOtp: (String) -> Unit
+) {
+    if (messages.isEmpty()) {
+        EmptyState(
+            modifier = modifier,
+            title = "No messages in this conversation",
+            subtitle = "Sync your inbox to check for messages."
+        )
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(messages, key = MessageRecord::id) { message ->
+                ConversationMessageBubble(
+                    message = message,
+                    isCellularCallActive = isCellularCallActive,
+                    onCopyOtp = onCopyOtp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationMessageBubble(
+    message: MessageRecord,
+    isCellularCallActive: Boolean,
+    onCopyOtp: (String) -> Unit
+) {
+    val outgoing = message.direction == com.personalsmsorganizer.core.MessageDirection.OUTGOING
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .widthIn(max = 380.dp),
+            shape = RoundedCornerShape(
+                topStart = 24.dp,
+                topEnd = 24.dp,
+                bottomEnd = if (outgoing) 8.dp else 24.dp,
+                bottomStart = if (outgoing) 24.dp else 8.dp
+            ),
+            color = if (outgoing) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (isCellularCallActive && message.otp != null) {
                     Text(
                         "Don't share this OTP. Message content is hidden while you're on a cellular call.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 } else {
+                    message.otp?.let { code ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onCopyOtp(code) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        code.chunked(3).joinToString(" "),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontSize = 32.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Text(
+                                    "Tap code to copy",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                     Text(message.body, style = MaterialTheme.typography.bodyLarge)
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "${message.category.name.lowercase().replaceFirstChar(Char::uppercase)} · ${message.transport.name}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
                 if (message.warningReasons.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = if (message.scamLevel == com.personalsmsorganizer.core.ScamLevel.RED) {
+                            containerColor = if (
+                                message.scamLevel == com.personalsmsorganizer.core.ScamLevel.RED
+                            ) {
                                 MaterialTheme.colorScheme.errorContainer
                             } else {
                                 MaterialTheme.colorScheme.tertiaryContainer
                             }
                         )
                     ) {
-                        Column(Modifier.padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 if (message.scamLevel == com.personalsmsorganizer.core.ScamLevel.RED) {
                                     "Possible scam"
@@ -992,59 +1205,25 @@ private fun MessageDetailsDialog(
                         }
                     }
                 }
-                if (message.otp != null && !isCellularCallActive) {
-                    Row {
-                        TextButton(onClick = {
-                            context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("Verification code", message.otp))
-                        }) {
-                            Text("Copy OTP")
-                        }
-                        TextButton(onClick = onReply) {
-                            Text("Reply")
-                        }
-                    }
-                }
-                if (message.category == MessageCategory.OTP && !message.isArchived) {
-                    TextButton(onClick = onArchive) { Text("Archive this code") }
-                }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { categoryMenuExpanded = true }) {
-                    Text(if (message.categoryOverride == null) "Choose a category" else "Change category")
-                }
-                DropdownMenu(
-                    expanded = categoryMenuExpanded,
-                    onDismissRequest = { categoryMenuExpanded = false }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MessageCategory.entries.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category.name.lowercase().replaceFirstChar(Char::uppercase)) },
-                            onClick = {
-                                categoryMenuExpanded = false
-                                onSetRule(category, message.isSenderBlocked)
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Clear custom category") },
-                        onClick = {
-                            categoryMenuExpanded = false
-                            onSetRule(null, message.isSenderBlocked)
-                        }
+                    CategoryPill(message.category)
+                    Text(
+                        DateUtils.getRelativeTimeSpanString(
+                            message.timestamp,
+                            System.currentTimeMillis(),
+                            DateUtils.MINUTE_IN_MILLIS
+                        ).toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(
-                    onClick = { onSetRule(message.categoryOverride, !message.isSenderBlocked) }
-                ) {
-                    Text(if (message.isSenderBlocked) "Unblock sender" else "Block sender")
-                }
-                TextButton(onClick = onRemove) {
-                    Text("Remove from organizer")
-                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
+        }
+    }
 }
 
 private fun isCellularCallActive(
