@@ -13,6 +13,9 @@
     <application
         android:allowBackup="false"
         android:label="Personal SMS organizer"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.PersonalSmsOrganizer">
         <activity

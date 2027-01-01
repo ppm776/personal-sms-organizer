@@ -5,16 +5,33 @@ import android.net.Uri
 import com.personalsmsorganizer.core.MessageRecord
 import com.personalsmsorganizer.core.MessageCategory
 import com.personalsmsorganizer.core.MessageDirection
+import com.personalsmsorganizer.core.IngestionSummary
 import com.personalsmsorganizer.core.MessageSource
 import com.personalsmsorganizer.core.MessageTransport
 import com.personalsmsorganizer.core.ScamLevel
-import com.personalsmsorganizer.core.IngestionSummary
 import com.personalsmsorganizer.data.MessageRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+
+fun safeMessageCategory(category: String?): MessageCategory {
+    return try {
+        MessageCategory.valueOf(category ?: "PERSONAL")
+    } catch (e: IllegalArgumentException) {
+        MessageCategory.PERSONAL
+    }
+}
+
+fun safeMessageCategoryOverride(category: String?): MessageCategory? {
+    return category?.takeUnless { it.isBlank() || it == "null" }
+        ?.let { try {
+            MessageCategory.valueOf(it)
+        } catch (e: IllegalArgumentException) {
+            null
+        } }
+}
 
 class BackupManager(
     private val contentResolver: ContentResolver,
@@ -103,10 +120,8 @@ class BackupManager(
                                 MessageDirection.valueOf(item.optString("direction", "INCOMING")),
                                 item.getString("body")
                             ),
-                        category = MessageCategory.valueOf(item.optString("category", "PERSONAL")),
-                        categoryOverride = item.optString("categoryOverride")
-                            .takeUnless { it.isBlank() || it == "null" }
-                            ?.let(MessageCategory::valueOf),
+                        category = safeMessageCategory(item.optString("category")),
+                        categoryOverride = safeMessageCategoryOverride(item.optString("categoryOverride")),
                         isSenderBlocked = item.optBoolean("isSenderBlocked"),
                         otp = item.optString("otp").takeUnless { it.isBlank() || it == "null" },
                         scamLevel = ScamLevel.valueOf(item.optString("scamLevel", "NONE")),

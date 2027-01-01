@@ -52,6 +52,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +74,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -347,7 +350,13 @@ fun OrganizerApp() {
                 ExtendedFloatingActionButton(
                     onClick = { showComposer = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("New message") }
+                    text = { Text("New message") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 8.dp,
+                        pressedElevation = 12.dp
+                    )
                 )
             }
         }
@@ -519,7 +528,21 @@ private fun PermissionWelcome(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Button(onClick = onGrantPermission, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onGrantPermission,
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 14.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                ),
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 3.dp,
+                pressedElevation = 8.dp
+            )
+        ) {
             Text("Connect my SMS inbox")
         }
         Text(
@@ -963,23 +986,23 @@ private fun MessageDetailsDialog(
                                 Text(reason, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (message.otp != null && !isCellularCallActive) {
-                            Row {
-                                TextButton(onClick = {
-                                    context.getSystemService(ClipboardManager::class.java)
-                                        ?.setPrimaryClip(ClipData.newPlainText("Verification code", message.otp))
-                                }) {
-                                    Text("Copy OTP")
-                                }
-                                TextButton(onClick = onReply) {
-                                    Text("Reply")
-                                }
-                            }
+                    }
+                }
+                if (message.otp != null && !isCellularCallActive) {
+                    Row {
+                        TextButton(onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                ?.setPrimaryClip(ClipData.newPlainText("Verification code", message.otp))
+                        }) {
+                            Text("Copy OTP")
                         }
-                        if (message.category == MessageCategory.OTP && !message.isArchived) {
-                            TextButton(onClick = onArchive) { Text("Archive this code") }
+                        TextButton(onClick = onReply) {
+                            Text("Reply")
                         }
                     }
+                }
+                if (message.category == MessageCategory.OTP && !message.isArchived) {
+                    TextButton(onClick = onArchive) { Text("Archive this code") }
                 }
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { categoryMenuExpanded = true }) {

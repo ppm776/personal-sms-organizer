@@ -67,15 +67,40 @@ data class MessageEntity(
         sender = sender,
         isGroupChat = isGroupChat,
         dedupKey = dedupKey,
-        category = MessageCategory.valueOf(category),
-        categoryOverride = categoryOverride?.let(MessageCategory::valueOf),
+        category = safeMessageCategory(category),
+        categoryOverride = safeMessageCategoryOverride(categoryOverride),
         isSenderBlocked = isSenderBlocked,
         otp = otp,
-        scamLevel = ScamLevel.valueOf(scamLevel),
+        scamLevel = safeScamLevel(scamLevel),
         warningReasons = warningReasons.takeIf(String::isNotBlank)?.split(REASON_SEPARATOR).orEmpty(),
         isArchived = isArchived,
         source = MessageSource.valueOf(source)
     )
+
+    private fun safeMessageCategory(category: String): MessageCategory {
+        return try {
+            MessageCategory.valueOf(category)
+        } catch (e: IllegalArgumentException) {
+            MessageCategory.PERSONAL
+        }
+    }
+
+    private fun safeMessageCategoryOverride(category: String?): MessageCategory? {
+        return category?.takeUnless { it.isBlank() || it == "null" }
+            ?.let { try {
+                MessageCategory.valueOf(it)
+            } catch (e: IllegalArgumentException) {
+                null
+            } }
+    }
+
+    private fun safeScamLevel(scamLevel: String): ScamLevel {
+        return try {
+            ScamLevel.valueOf(scamLevel)
+        } catch (e: IllegalArgumentException) {
+            ScamLevel.NONE
+        }
+    }
 
     companion object {
         internal const val REASON_SEPARATOR = "\u001f"

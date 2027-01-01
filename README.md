@@ -87,3 +87,14 @@ builds with Gradle 8.9.
 
 Pushing a `v*` tag builds a debug APK and attaches it to a GitHub Release. The APK is
 debug-signed for sideloading and is not a Play Store release.
+
+## Installation and security
+
+The GitHub APK is a developer build signed with the standard debug key. Android or
+Google Play Protect may warn about sideloaded or unfamiliar apps; do not disable
+Play Protect to install it. Install only builds from a source you trust. For wider
+distribution, create a release build signed with a securely stored release key and
+publish it through an appropriate distribution channel. Signing and release
+distribution can improve publisher verification, but cannot guarantee that Play
+Protect will never show a warning. SMS and contacts permissions are sensitive and
+may also limit Play Store eligibility.
