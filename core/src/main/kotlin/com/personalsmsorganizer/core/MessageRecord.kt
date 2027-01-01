@@ -2,8 +2,12 @@ package com.personalsmsorganizer.core
 
 enum class MessageTransport {
     SMS,
-    MMS,
-    RCS
+    MMS;
+
+    companion object {
+        fun fromStoredValue(value: String): MessageTransport =
+            if (value == "RCS") SMS else valueOf(value)
+    }
 }
 
 enum class MessageCategory {

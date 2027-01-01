@@ -98,7 +98,7 @@ class BackupManager(
                         body = item.getString("body"),
                         timestamp = item.getLong("timestamp"),
                         isRead = item.getBoolean("isRead"),
-                        transport = MessageTransport.valueOf(item.getString("transport")),
+                        transport = MessageTransport.fromStoredValue(item.getString("transport")),
                         direction = MessageDirection.valueOf(item.optString("direction", "INCOMING")),
                         dateSent = item.optLong("dateSent").takeUnless { item.isNull("dateSent") },
                         subscriptionId = item.optInt("subscriptionId").takeUnless {

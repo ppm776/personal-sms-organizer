@@ -36,17 +36,12 @@ app-file links, copied financial brands, prize claims, and shortened links). Con
 aren't automatically moved to Spam by heuristic rules; explicit blocks still apply.
 Spam is retained locally and never triggers OTP notifications.
 
-## RCS
-
-Message records and the `MessageTransportProvider` contract include `RCS`, so an authorized
-carrier/OEM RCS provider can be added without putting Android-specific code in `:core`.
-The app does **not** pretend to read or send RCS today: Android's public
-[`ImsRcsManager`](https://developer.android.com/reference/android/telephony/ims/ImsRcsManager)
-API covers IMS state and RCS capability discovery, not ordinary third-party RCS message
-content or delivery. Reading/sending those messages needs a carrier/OEM or privileged
-messaging integration. The app does not use a private API, impersonate the carrier, or
-fall back to an internet service. SMS and RCS are kept as distinct transports in storage
-and in the UI.
+The offline classifier uses Indian sender-header suffixes as category hints: promotional
+(`P`) messages go to Offers and transactional (`T`) messages go to Money. Service and
+government headers are only context; they do not prove who sent a message. The TRAI
+[Header Information Portal](https://smsheader.trai.gov.in/) provides sender-header
+lookups, not a spam verdict for each message. The app does not send message content or
+sender IDs to that portal.
 
 ## Current scope
 
@@ -70,7 +65,7 @@ and in the UI.
   locally, but reminders aren't scheduled yet.
 
 Default-SMS-app master-store writes, live MMS download/attachment parsing, scheduled
-trip and bill reminders, and live RCS provider integration are not implemented yet.
+trip and bill reminders are not implemented yet.
 The app does not claim to be the default SMS application. The pending-MMS table is only
 a persistence hook, not a downloader.
 

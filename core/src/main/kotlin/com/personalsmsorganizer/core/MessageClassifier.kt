@@ -6,7 +6,11 @@ object MessageClassifier {
         RegexOption.IGNORE_CASE
     )
     private val linkPattern = Regex("""https?://[^\s<>()]+""", RegexOption.IGNORE_CASE)
-    private val businessAddressPattern = Regex("""(?:^|[-_])(?:P|G|S|T)$""", RegexOption.IGNORE_CASE)
+    private val headerSuffixPattern = Regex("""[-_]([PGST])$""", RegexOption.IGNORE_CASE)
+    private val investmentTermsPattern = Regex(
+        """\b(?:SIP|folios?|mutual funds?|investments?|demat|dividends?|redemptions?|NAV|units)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val moneyTerms = listOf(
         "debited", "credited", "transaction", "payment", "bank", "balance", "inr", "₹"
     )
@@ -45,25 +49,30 @@ object MessageClassifier {
             else -> ScamLevel.NONE
         }
         val trustedSender = !message.contactName.isNullOrBlank()
+        val headerSuffix = headerSuffix(message.address)
         val category = when {
             message.isGroupChat && senderRule?.blocked != true ->
                 senderRule?.category ?: MessageCategory.PERSONAL
             senderRule?.blocked == true -> MessageCategory.SPAM
             otp != null -> MessageCategory.OTP
             senderRule?.category != null -> senderRule.category ?: MessageCategory.PERSONAL
-            !trustedSender && scamLevel == ScamLevel.RED -> MessageCategory.SPAM
-            isBusinessSender(message.address) && moneyTerms.any { it in body } ->
+            !trustedSender && (scamLevel == ScamLevel.RED || looksLikeSpam(text)) ->
+                MessageCategory.SPAM
+            headerSuffix == 'P' -> MessageCategory.OFFERS
+            headerSuffix == 'T' -> MessageCategory.TRANSACTIONS
+            isBusinessSender(headerSuffix) &&
+                (moneyTerms.any { it in body } || investmentTermsPattern.containsMatchIn(body)) ->
                 MessageCategory.TRANSACTIONS
-            isBusinessSender(message.address) && offerTerms.any { it in body } ->
+            isBusinessSender(headerSuffix) && offerTerms.any { it in body } ->
                 MessageCategory.OFFERS
-            !trustedSender && scamLevel == ScamLevel.YELLOW ->
+            !trustedSender && scamLevel == ScamLevel.YELLOW && headerSuffix == null ->
                 if (offerTerms.any { it in body } || "job" in body || "prize" in body) {
                     MessageCategory.OFFERS
                 } else {
                     MessageCategory.SPAM
                 }
-            !trustedSender && looksLikeSpam(text) -> MessageCategory.SPAM
             moneyTerms.any { it in body } -> MessageCategory.TRANSACTIONS
+            investmentTermsPattern.containsMatchIn(body) -> MessageCategory.TRANSACTIONS
             travelTerms.any { it in body } -> MessageCategory.TRAVEL
             offerTerms.any { it in body } -> MessageCategory.OFFERS
             else -> MessageCategory.PERSONAL
@@ -107,14 +116,17 @@ object MessageClassifier {
         if (asksForPinToReceiveMoney) warnings += ScamWarning(true, "A PIN is requested to receive money.")
         else if (asksForSecret) warnings += ScamWarning(true, "The message asks you to share or enter a one-time code or password.")
         if (accountThreat) warnings += ScamWarning(true, "The message threatens to block an account, SIM, or utility.")
-        if (copiedBrandLink) warnings += ScamWarning(true, "A link uses a financial brand name but leads to a different address.")
+        if (copiedBrandLink) warnings += ScamWarning(false, "A link uses a financial brand name but is not on the known domain list.")
         if (prizeOrJob) warnings += ScamWarning(false, "Unexpected prizes or easy-money job offers can be a warning sign.")
         if (shortOrOddLink) warnings += ScamWarning(false, "The link is shortened or uses an unusual website ending.")
         return warnings
     }
 
-    private fun isBusinessSender(address: String): Boolean =
-        businessAddressPattern.containsMatchIn(address)
+    private fun headerSuffix(address: String): Char? =
+        headerSuffixPattern.find(address.trim())?.groupValues?.getOrNull(1)?.singleOrNull()?.uppercaseChar()
+
+    private fun isBusinessSender(headerSuffix: Char?): Boolean =
+        headerSuffix in setOf('P', 'G', 'S', 'T')
 
     private fun isKnownFinancialDomain(link: String): Boolean {
         val host = hostPattern.find(link)?.groupValues?.getOrNull(1) ?: return false
@@ -122,7 +134,13 @@ object MessageClassifier {
     }
 
     private fun looksLikeSpam(text: String): Boolean =
-        listOf("claim your prize", "account suspended", "urgent action required", "click this link")
+        listOf(
+            "claim your prize",
+            "account suspended",
+            "urgent action required",
+            "easy money",
+            "guaranteed income"
+        )
             .any { it in text }
 
     private data class ScamWarning(val redFlag: Boolean, val reason: String)

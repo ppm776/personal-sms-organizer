@@ -759,7 +759,6 @@ private fun InboxContent(
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            RcsInfoCard()
         }
 
         if (isSyncing && messages.isEmpty()) {
@@ -787,30 +786,6 @@ private fun InboxContent(
                         onClick = { onOpenMessage(message) }
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RcsInfoCard() {
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("RCS-ready architecture", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Live RCS messages need a carrier/OEM provider; Android does not expose them to ordinary apps.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
             }
         }
     }

@@ -98,6 +98,42 @@ class MessageClassifierTest {
         assertEquals("A1", trip?.seats)
     }
 
+    @Test
+    fun usesTraiHeaderTypesToOrganizePromotionalAndTransactionalMessages() {
+        val promotional = message("New credit card benefits available")
+            .copy(address = "VM-NEUCRD-P")
+        val investment = message("Your SIP purchase for Folio 34825883/81 is complete")
+            .copy(address = "AD-HDFCMF-S")
+
+        assertEquals(MessageCategory.OFFERS, MessageClassifier.classify(promotional))
+        assertEquals(MessageCategory.TRANSACTIONS, MessageClassifier.classify(investment))
+    }
+
+    @Test
+    fun unknownFinancialLinkIsAWarningNotAnAutomaticSpamClassificationForServiceHeaders() {
+        val bankMessage = message("HDFC Bank: your statement is available at https://alerts.example.in/view")
+            .copy(address = "CP-HDFCBK-S")
+
+        val analysis = MessageClassifier.analyze(bankMessage)
+
+        assertEquals(MessageCategory.TRANSACTIONS, analysis.category)
+        assertEquals(ScamLevel.YELLOW, analysis.scamLevel)
+    }
+
+    @Test
+    fun highConfidenceScamStillOverridesTraiHeaderHint() {
+        val scam = message(
+            "Your account will be blocked. Enter your PIN to receive money."
+        ).copy(address = "VM-HDFCBK-S")
+
+        assertEquals(MessageCategory.SPAM, MessageClassifier.classify(scam))
+    }
+
+    @Test
+    fun legacyRcsTransportValuesLoadAsSms() {
+        assertEquals(MessageTransport.SMS, MessageTransport.fromStoredValue("RCS"))
+    }
+
     private fun message(body: String) = MessageRecord(
         id = "sms:1",
         threadId = "1",

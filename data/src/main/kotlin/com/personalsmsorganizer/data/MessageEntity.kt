@@ -57,7 +57,7 @@ data class MessageEntity(
         body = body,
         timestamp = timestamp,
         isRead = isRead,
-        transport = MessageTransport.valueOf(transport),
+        transport = MessageTransport.fromStoredValue(transport),
         direction = MessageDirection.valueOf(direction),
         dateSent = dateSent,
         subscriptionId = subscriptionId,
