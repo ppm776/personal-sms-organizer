@@ -49,7 +49,15 @@ class SmsGateway(
             throw SecurityException("SMS read permission is required to sync the inbox.")
         }
 
-        val groupThreads = findGroupThreads()
+        val groupThreads = try {
+            findGroupThreads()
+        } catch (exception: SQLiteException) {
+            Log.w(TAG, "SMS thread metadata is unavailable; continuing without group detection.", exception)
+            emptySet()
+        } catch (exception: IllegalStateException) {
+            Log.w(TAG, "SMS thread metadata is unavailable; continuing without group detection.", exception)
+            emptySet()
+        }
         val projection = arrayOf(
             Telephony.Sms._ID,
             Telephony.Sms.THREAD_ID,
@@ -80,16 +88,18 @@ class SmsGateway(
             try {
                 summary += repository.ingestMessages(currentBatch)
             } catch (exception: SQLiteException) {
+                Log.e(TAG, "Could not save an SMS batch.", exception)
                 summary += IngestionSummary(
                     read = currentBatch.size,
                     errors = currentBatch.size,
-                    errorDetails = listOf(exception.message ?: "Could not save an SMS batch.")
+                    errorDetails = listOf("Could not save an SMS batch.")
                 )
             } catch (exception: IllegalStateException) {
+                Log.e(TAG, "Could not save an SMS batch.", exception)
                 summary += IngestionSummary(
                     read = currentBatch.size,
                     errors = currentBatch.size,
-                    errorDetails = listOf(exception.message ?: "Could not save an SMS batch.")
+                    errorDetails = listOf("Could not save an SMS batch.")
                 )
             }
         }
@@ -146,19 +156,19 @@ class SmsGateway(
                     summary += IngestionSummary(
                         read = 1,
                         errors = 1,
-                        errorDetails = listOf(exception.message ?: "An SMS row could not be read.")
+                        errorDetails = listOf("An SMS row could not be read.")
                     )
                 } catch (exception: IllegalStateException) {
                     summary += IngestionSummary(
                         read = 1,
                         errors = 1,
-                        errorDetails = listOf(exception.message ?: "An SMS row could not be read.")
+                        errorDetails = listOf("An SMS row could not be read.")
                     )
                 } catch (exception: SQLiteException) {
                     summary += IngestionSummary(
                         read = 1,
                         errors = 1,
-                        errorDetails = listOf(exception.message ?: "An SMS row could not be read.")
+                        errorDetails = listOf("An SMS row could not be read.")
                     )
                 }
                 if (batch.size == BATCH_SIZE) persistBatch()

@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteException
 import android.os.Build
 import android.telephony.TelephonyManager
 import android.text.format.DateUtils
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -194,7 +195,8 @@ fun OrganizerApp() {
             } catch (exception: IllegalStateException) {
                 showError(exception.message ?: "Could not read the SMS inbox.")
             } catch (exception: SQLiteException) {
-                showError(exception.message ?: "Could not sync SMS messages.")
+                Log.e(TAG, "Could not sync SMS messages.", exception)
+                showError("Could not sync SMS messages. Check SMS access and try again.")
             } finally {
                 isSyncing = false
             }
@@ -472,6 +474,8 @@ fun OrganizerApp() {
         )
     }
 }
+
+private const val TAG = "OrganizerApp"
 
 @Composable
 private fun PermissionWelcome(
